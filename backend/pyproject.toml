@@ -43,6 +43,9 @@ dev = [
     "ruff>=0.8,<1.0",
     "mypy>=1.13,<2.0",
     "httpx>=0.28,<1.0",
+    "types-python-jose>=3.3",
+    "types-passlib>=1.7",
+    "types-aiofiles>=24.1",
 ]
 
 [project.scripts]
@@ -73,3 +76,8 @@ python_version = "3.12"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
+
+# pyrtcm — библиотека без type stubs и py.typed маркера
+[[tool.mypy.overrides]]
+module = "pyrtcm.*"
+ignore_missing_imports = true

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -20,10 +21,13 @@ router = APIRouter()
 
 def _get_proxy_service(request: Request) -> ProxyService:
     """Получить глобальный ProxyService из app.state.ctx."""
-    return request.app.state.ctx.proxy_service
+    service = cast("ProxyService | None", request.app.state.ctx.proxy_service)
+    if service is None:
+        raise HTTPException(503, "proxy-сервис не инициализирован")
+    return service
 
 
-def _to_response(p: dict) -> ProxyResponse:
+def _to_response(p: dict[str, Any]) -> ProxyResponse:
     return ProxyResponse(
         id=p["id"],
         source=p["source_mountpoint"],
@@ -50,7 +54,7 @@ async def list_proxies(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> list[ProxyResponse]:
     """Список активных подмен текущего пользователя."""
     stmt = select(ProxyModel).where(ProxyModel.owner_id == user.id).order_by(ProxyModel.created_at)
     rows = (await session.execute(stmt)).scalars().all()
@@ -84,7 +88,7 @@ async def create_proxy(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> ProxyResponse:
     """Создать подмену координат."""
     # Проверка квоты
     proxy_count = len(
@@ -174,9 +178,9 @@ async def create_proxy(
         await ps.activate_relay(
             source_mountpoint=req.mountpoint,
             target_mountpoint=target_mt,
-            src_host=req.src_host,
+            src_host=req.src_host or "",
             src_port=req.src_port or 2101,
-            src_mountpoint=req.src_mountpoint,
+            src_mountpoint=req.src_mountpoint or "",
             src_user=req.src_user or "",
             src_password=req.src_password or "",
         )
@@ -208,7 +212,7 @@ async def delete_proxy(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, bool]:
     """Удалить подмену."""
     stmt = select(ProxyModel).where(ProxyModel.id == pid)
     proxy = (await session.execute(stmt)).scalar_one_or_none()
@@ -235,7 +239,7 @@ async def check_upstream(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Проверить апстрим подмены."""
     stmt = select(ProxyModel).where(ProxyModel.id == pid)
     proxy = (await session.execute(stmt)).scalar_one_or_none()

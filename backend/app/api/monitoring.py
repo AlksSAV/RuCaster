@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,12 +20,13 @@ from app.db.schemas import (
     StatusSource,
 )
 from app.db.session import get_session
+from app.ntrip.hub import NtripHub
 
 router = APIRouter()
 
 
 @router.get("/status", response_model=StatusResponse)
-async def get_status(request: Request):
+async def get_status(request: Request) -> StatusResponse:
     """Текущий статус кастера."""
     ctx = request.app.state.ctx
     hub = ctx.ntrip_hub
@@ -48,7 +51,7 @@ async def get_status(request: Request):
 
 
 @router.get("/connections", response_model=list[ConnectionResponse])
-async def get_connections(request: Request, limit: int = 50):
+async def get_connections(request: Request, limit: int = 50) -> list[ConnectionResponse]:
     """Кольцевой журнал подключений."""
     entries = request.app.state.ctx.ntrip_hub.get_connections(limit)
     return [
@@ -67,14 +70,14 @@ async def get_connections(request: Request, limit: int = 50):
 
 
 @router.get("/clients", response_model=list[ClientResponse])
-async def get_clients(request: Request):
+async def get_clients(request: Request) -> list[ClientResponse]:
     """Подключённые клиенты (роверы)."""
     clients = request.app.state.ctx.ntrip_hub.get_clients()
     return [ClientResponse(**c) for c in clients]
 
 
 @router.get("/positions", response_model=list[PositionResponse])
-async def get_positions(request: Request):
+async def get_positions(request: Request) -> list[PositionResponse]:
     """Позиции роверов (из GGA — T-005)."""
     positions = request.app.state.ctx.ntrip_hub.get_positions()
     return [
@@ -97,7 +100,7 @@ async def get_positions(request: Request):
 
 
 @router.get("/statistics", response_model=StatisticsResponse)
-async def get_statistics(request: Request):
+async def get_statistics(request: Request) -> StatisticsResponse:
     """Накопительная статистика."""
     stats = await request.app.state.ctx.ntrip_hub.get_statistics()
     return StatisticsResponse(**stats)
@@ -109,7 +112,7 @@ async def get_analysis(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """RTCM-анализ потока источника за скользящее окно 60 с (T-009).
 
     Доступен владельцу источника или админу. 404 — источник не существует,
@@ -122,7 +125,7 @@ async def get_analysis(
     if source.owner_id != user.id and user.role != "admin":
         raise HTTPException(403, "нет доступа к анализу чужого источника")
 
-    hub = request.app.state.ctx.ntrip_hub
+    hub: NtripHub = request.app.state.ctx.ntrip_hub
     result = hub.get_analysis(mountpoint)
     if result is None:
         raise HTTPException(409, "поток ещё не наблюдался")

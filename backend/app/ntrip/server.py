@@ -11,8 +11,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+from typing import TYPE_CHECKING
 
 from app.core.config import settings
+
+if TYPE_CHECKING:
+    from app.ntrip.hub import NtripHub
 
 log = logging.getLogger("rucaster.ntrip")
 
@@ -63,7 +67,7 @@ def build_sourcetable(entries: list[dict[str, str]]) -> str:
 class NtripServer:
     """Асинхронный NTRIP-сервер поверх asyncio."""
 
-    def __init__(self, hub) -> None:
+    def __init__(self, hub: NtripHub) -> None:
         self._hub = hub
         self._server: asyncio.Server | None = None
         self._running = False

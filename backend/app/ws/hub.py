@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -29,7 +30,7 @@ class WsHub:
             self._clients.pop(ws, None)
         log.info("WebSocket client disconnected. Total: %d", len(self._clients))
 
-    async def broadcast(self, data: dict) -> None:
+    async def broadcast(self, data: dict[str, Any]) -> None:
         """Отправить сообщение всем подключённым клиентам (текстовый JSON-кадр)."""
         payload = json.dumps(data, default=str)
         async with self._lock:
@@ -42,7 +43,7 @@ class WsHub:
             for ws in disconnected:
                 self._clients.pop(ws, None)
 
-    async def send_to(self, ws: WebSocket, data: dict) -> None:
+    async def send_to(self, ws: WebSocket, data: dict[str, Any]) -> None:
         """Отправить сообщение конкретному клиенту."""
         try:
             await ws.send_json(data)

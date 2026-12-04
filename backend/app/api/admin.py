@@ -59,7 +59,7 @@ async def _ensure_no_sources(user: UserModel, session: AsyncSession) -> None:
 async def list_users(
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> list[UserResponse]:
     """Список всех пользователей."""
     stmt = select(UserModel).order_by(UserModel.created_at)
     users = (await session.execute(stmt)).scalars().all()
@@ -71,7 +71,7 @@ async def approve_user(
     username: str,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> UserResponse:
     """Одобрить регистрацию (pending -> approved)."""
     user = await _get_user_or_404(username, session)
     if user.status != "pending":
@@ -86,7 +86,7 @@ async def reject_user(
     username: str,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> dict[str, bool]:
     """Отклонить регистрацию (удалить заявку)."""
     user = await _get_user_or_404(username, session)
     if user.username == admin.username:
@@ -102,7 +102,7 @@ async def block_user(
     username: str,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> UserResponse:
     """Заблокировать пользователя."""
     user = await _get_user_or_404(username, session)
     if user.username == admin.username:
@@ -117,7 +117,7 @@ async def unblock_user(
     username: str,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> UserResponse:
     """Разблокировать пользователя (blocked -> approved)."""
     user = await _get_user_or_404(username, session)
     if user.status != "blocked":
@@ -132,7 +132,7 @@ async def delete_user(
     username: str,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> dict[str, bool]:
     """Удалить пользователя (источники должны быть удалены заранее)."""
     user = await _get_user_or_404(username, session)
     if user.username == admin.username:
@@ -149,7 +149,7 @@ async def patch_quota(
     patch: UserQuotaPatch,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> UserResponse:
     """Изменить квоты пользователя (обновляются только переданные поля)."""
     user = await _get_user_or_404(username, session)
     if patch.quotas_sources is not None:
@@ -166,7 +166,7 @@ async def set_can_record(
     patch: UserCanRecordPatch,
     session: AsyncSession = Depends(get_session),
     admin: UserModel = Depends(require_admin),
-):
+) -> UserResponse:
     """Разрешить/запретить запись."""
     user = await _get_user_or_404(username, session)
     user.can_record = patch.can_record

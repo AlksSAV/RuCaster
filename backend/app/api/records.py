@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import zipfile
 from datetime import datetime
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -27,7 +28,7 @@ router = APIRouter()
 
 
 def _manager(request: Request) -> RecordManager:
-    manager = getattr(request.app.state.ctx, "record_manager", None)
+    manager = cast("RecordManager | None", getattr(request.app.state.ctx, "record_manager", None))
     if manager is None:
         raise HTTPException(503, "менеджер записей не инициализирован")
     return manager
@@ -61,7 +62,7 @@ async def start_record(
     req: RecordStartRequest | None = None,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> RecordStartResponse:
     """Начать запись RTCM-потока источника."""
     source = await _source_or_404(mountpoint, session)
     _ensure_access(source, user)
@@ -83,7 +84,9 @@ async def start_record(
 
 
 @router.get("", response_model=RecordFullResponse)
-async def get_records(request: Request, user: UserModel = Depends(get_current_user)):
+async def get_records(
+    request: Request, user: UserModel = Depends(get_current_user)
+) -> RecordFullResponse:
     """Список активных записей и состояние диска."""
     manager = _manager(request)
     disk = manager.disk_info()
@@ -103,7 +106,7 @@ async def stop_record(
     pid: str,
     request: Request,
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, bool]:
     """Остановить запись."""
     manager = _manager(request)
     rec = manager.records.get(pid)
@@ -121,7 +124,7 @@ async def get_mountpoint_records(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Файлы записей для mountpoint."""
     source = await _source_or_404(mp, session)
     _ensure_access(source, user)
@@ -135,7 +138,7 @@ async def get_day_archive(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> Response:
     """Zip-архив записей за день (date = ГГГГММДД)."""
     try:
         datetime.strptime(date, "%Y%m%d")
@@ -167,7 +170,7 @@ async def download_record(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> FileResponse:
     """Скачать файл записи."""
     source = await _source_or_404(mp, session)
     _ensure_access(source, user)

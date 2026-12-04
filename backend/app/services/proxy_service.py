@@ -16,7 +16,7 @@ import base64
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.gnss.parsers import crc24q, parse_rtcm3
 
@@ -70,14 +70,14 @@ class RelaySession:
     src_mountpoint: str
     src_user: str
     src_password: str
-    task: asyncio.Task | None = None
+    task: asyncio.Task[None] | None = None
 
 
 class ProxyService:
     """Управление подменами координат и relay-сессиями."""
 
     def __init__(self) -> None:
-        self._proxies: dict[str, dict] = {}
+        self._proxies: dict[str, dict[str, Any]] = {}
         self._relay_sessions: dict[str, RelaySession] = {}
         # Буферы неполных RTCM-кадров по proxy_id
         self._buffers: dict[str, bytearray] = {}
@@ -130,16 +130,16 @@ class ProxyService:
             "created_at": datetime.now(UTC),
         }
 
-    def delete_proxy(self, proxy_id: str) -> dict | None:
+    def delete_proxy(self, proxy_id: str) -> dict[str, Any] | None:
         return self._proxies.pop(proxy_id, None)
 
-    def get_proxy(self, proxy_id: str) -> dict | None:
+    def get_proxy(self, proxy_id: str) -> dict[str, Any] | None:
         return self._proxies.get(proxy_id)
 
-    def get_proxies_by_owner(self, owner_id: str) -> list[dict]:
+    def get_proxies_by_owner(self, owner_id: str) -> list[dict[str, Any]]:
         return [p for p in self._proxies.values() if p["owner_id"] == owner_id]
 
-    def get_active_by_source(self, source_mountpoint: str) -> list[dict]:
+    def get_active_by_source(self, source_mountpoint: str) -> list[dict[str, Any]]:
         return [
             p
             for p in self._proxies.values()
@@ -150,7 +150,7 @@ class ProxyService:
         for p in self._proxies.values():
             p["is_active"] = False
 
-    def get_all_active(self) -> list[dict]:
+    def get_all_active(self) -> list[dict[str, Any]]:
         return [p for p in self._proxies.values() if p["is_active"]]
 
     # ---------- Relay ----------
@@ -190,7 +190,7 @@ class ProxyService:
             except asyncio.CancelledError:
                 pass
 
-    async def check_upstream(self, proxy: dict) -> dict:
+    async def check_upstream(self, proxy: dict[str, Any]) -> dict[str, Any]:
         if proxy["mode"] != "relay":
             return {"ok": False, "error": "not relay mode"}
 
@@ -298,7 +298,7 @@ class ProxyService:
                 log.error("Relay upstream non-200: %s", header[:200])
                 return
 
-            data = buf[buf.find(b"\r\n\r\n") + 4 :]
+            data = bytes(buf[buf.find(b"\r\n\r\n") + 4 :])
 
             while True:
                 if data:
@@ -330,7 +330,7 @@ class ProxyService:
 
     # ---------- RTCM-трансформация ----------
 
-    def transform_chunk(self, proxy: dict, data: bytes) -> bytes:
+    def transform_chunk(self, proxy: dict[str, Any], data: bytes) -> bytes:
         """Трансформировать чанк потока с переносом неполного кадра в буфер.
 
         RTCM-кадры могут разрезаться границей чанка, поэтому хвост с неполным
@@ -349,7 +349,7 @@ class ProxyService:
         return self.transform_rtcm(complete, proxy)
 
     @staticmethod
-    def transform_rtcm(data: bytes, proxy: dict) -> bytes:
+    def transform_rtcm(data: bytes, proxy: dict[str, Any]) -> bytes:
         """Модифицировать RTCM3-кадры (absolute/offset)."""
         mode = proxy["mode"]
         if mode == "relay":
@@ -379,7 +379,7 @@ class ProxyService:
         return b"".join(new_frames) if modified else data
 
 
-def _modify_arp(payload: bytes, proxy: dict, msg_type: int) -> bytes | None:
+def _modify_arp(payload: bytes, proxy: dict[str, Any], msg_type: int) -> bytes | None:
     """Пересобрать payload RTCM 1005/1006 с новыми ARP-координатами.
 
     Меняются только битовые поля DF025/DF026/DF027 (ECEF X/Y/Z), остальные

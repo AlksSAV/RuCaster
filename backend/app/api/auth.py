@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
@@ -64,7 +65,7 @@ async def login(
     response: Response,
     request: Request,
     session: AsyncSession = Depends(get_session),
-):
+) -> LoginResponse:
     ip = request.client.host if request.client else "unknown"
 
     if not check_login_lockout(ip):
@@ -104,7 +105,7 @@ async def login(
 async def register(
     req: RegisterRequest,
     session: AsyncSession = Depends(get_session),
-):
+) -> dict[str, Any]:
     # Проверяем уникальность
     stmt1 = select(UserModel).where(UserModel.username == req.username)
     stmt2 = select(UserModel).where(UserModel.email == req.email)
@@ -126,13 +127,13 @@ async def register(
 
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(response: Response) -> dict[str, bool]:
     response.delete_cookie("ntrip_session", path="/")
     return {"ok": True}
 
 
 @router.get("/me", response_model=UserResponse)
-async def me(user: UserModel = Depends(get_current_user)):
+async def me(user: UserModel = Depends(get_current_user)) -> UserResponse:
     return UserResponse(
         username=user.username,
         email=user.email,

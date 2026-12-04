@@ -196,6 +196,32 @@
 ### Q-002. mypy strict ещё не проходит
 - **Файл:** `backend/pyproject.toml` — strict включён, но код не размечен.
   Прогонять точечно (`--follow-imports=skip` по модулям).
+- **Статус:** ✅ закрыто (2026-12-04). `mypy app` в strict-режиме — **0 ошибок**
+  (было 188 в 17 файлах). Что сделано:
+  - `db/models.py` переведён на SQLAlchemy 2.0 (`DeclarativeBase` +
+    `Mapped[...]`/`mapped_column()`) — сняло ~80 `arg-type` (атрибуты теперь
+    `str`/`int`, а не `Column[str]`).
+  - Стабы типов вынесены в `pyproject.toml[dev]`: `types-python-jose`,
+    `types-passlib`, `types-aiofiles`; для `pyrtcm` (без стабов) —
+    `[[tool.mypy.overrides]] ignore_missing_imports`.
+  - Разметка: `dict` → `dict[str, Any]`, `asyncio.Task` → `asyncio.Task[None]`,
+    аннотации возвращаемых значений во всех роутах FastAPI, `AsyncIterator[None]`
+    для `lifespan`, `TYPE_CHECKING`-импорт `NtripHub` в `ntrip/server.py`.
+  - Попутно найден и исправлен **реальный баг**: `main.py:_restore_proxies`
+    обращался к `p.serve_mountpoint`/`p.dest_port`, которых нет в `ProxyModel` —
+    старт сервиса падал с `AttributeError` при наличии активной подмены в БД.
+    Теперь `serve_mountpoint = p.target_mountpoint` (как во всём API), `dest_port`
+    убран (нигде не читался).
+  - `getattr(..., None)` в `_manager`/`_get_proxy_service` заменён на `cast` +
+    явную проверку `None` (были `no-any-return`).
+  - Проверки: `mypy` 0 ошибок, `ruff check` + `ruff format --check` чистые,
+    `pytest` — 204 passed, coverage 71%.
+  - ⚠️ DDL: у колонок с `default` (`role`, `status`, `is_active`, `bytes_sent`,
+    `duration`, `bytes_total` и др.) добавился `NOT NULL` — следствие корректной
+    аннотации `Mapped[...]` без `| None`. На существующую БД не влияет
+    (`create_all` не делает ALTER, значения проставляет SQLAlchemy).
+- **Осталось (не блокирует):** добавить шаг `mypy app` в `.github/workflows/ci.yml`,
+  чтобы строгость не деградировала.
 
 ### Q-003. Frontend не собран/не проверен
 - **Файл:** `frontend/`

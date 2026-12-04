@@ -24,7 +24,7 @@ def _validate_host_port(host: str, port: int) -> None:
 
 
 @router.get("/to-utm", response_model=UTMResponse)
-async def to_utm(lat: float, lon: float):
+async def to_utm(lat: float, lon: float) -> UTMResponse:
     """Преобразовать WGS84 в UTM."""
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise HTTPException(400, "координаты вне диапазона")
@@ -42,7 +42,7 @@ async def remote_station(
     gga_lat: float | None = None,
     gga_lon: float | None = None,
     timeout: float = 15.0,
-):
+) -> RemoteStationResponse:
     """Получить координаты станции с чужого кастера.
 
     Сначала sourcetable (быстрый путь), затем RTCM 1005/1006 из потока mountpoint.
@@ -91,7 +91,7 @@ async def remote_mountpoints(
     port: int,
     user: str = "",
     password: str = "",
-):
+) -> RemoteMountpointResponse:
     """Получить список mountpoints с чужого кастера (sourcetable)."""
     _validate_host_port(host, port)
 

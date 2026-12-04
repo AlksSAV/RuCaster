@@ -13,7 +13,7 @@ from app.core.config import settings
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Кэш блокировки входа: {ip: {"attempts": int, "first_at": float, "locked_until": float}}
-_login_attempts: dict[str, dict] = {}
+_login_attempts: dict[str, dict[str, float]] = {}
 
 
 def hash_password(password: str) -> str:

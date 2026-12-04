@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -56,8 +58,9 @@ async def _restore_proxies(ctx: AppContext) -> None:
             source_mountpoint=p.source_mountpoint,
             target_mountpoint=p.target_mountpoint,
             mode=p.mode,
-            serve_mountpoint=p.serve_mountpoint,
-            dest_port=p.dest_port,
+            # serve_mountpoint в БД не хранится: это всегда target_mountpoint
+            # (см. api/proxy.py). dest_port в модели отсутствует и нигде не читается.
+            serve_mountpoint=p.target_mountpoint,
             x=p.x,
             y=p.y,
             z=p.z,
@@ -94,7 +97,7 @@ class AppContext:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ctx = AppContext()
     app.state.ctx = ctx
 
@@ -164,7 +167,7 @@ app.include_router(api_router)
 
 
 @app.websocket("/ws")
-async def ws_endpoint(ws: WebSocket):
+async def ws_endpoint(ws: WebSocket) -> None:
     # T-006: авторизация по JWT из cookie ntrip_session
     token = ws.cookies.get("ntrip_session")
     username = decode_access_token(token) if token else None
@@ -187,7 +190,7 @@ async def ws_endpoint(ws: WebSocket):
 
 
 @app.get("/health")
-async def health():
+async def health() -> dict[str, Any]:
     ctx: AppContext = app.state.ctx
     return {
         "status": "ok",

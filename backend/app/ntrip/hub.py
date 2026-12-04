@@ -9,6 +9,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 
@@ -91,7 +92,7 @@ def extract_nmea_lines(buf: bytearray) -> list[str]:
     return lines
 
 
-def position_from_gga(gga: NmeaGGA) -> dict:
+def position_from_gga(gga: NmeaGGA) -> dict[str, Any]:
     """Позиция для мониторинга из распарсенного GGA."""
     return {
         "latitude": gga.latitude,
@@ -109,8 +110,8 @@ class NtripHub:
     """Хаб: активные сессии источников/клиентов, журнал подключений, снимки для API."""
 
     def __init__(self) -> None:
-        self._source_sessions: dict[str, dict] = {}
-        self._client_sessions: dict[str, list[dict]] = {}
+        self._source_sessions: dict[str, dict[str, Any]] = {}
+        self._client_sessions: dict[str, list[dict[str, Any]]] = {}
         self._connections: deque[ConnectionEntry] = deque(maxlen=_CONNECTION_LOG_SIZE)
         self._rejected = 0
         # Накопительные счётчики (не зависят от размера кольцевого журнала)
@@ -146,7 +147,7 @@ class NtripHub:
 
     # ---------- WebSocket-события (T-006) ----------
 
-    async def _emit(self, type: str, data: dict) -> None:
+    async def _emit(self, type: str, data: dict[str, Any]) -> None:
         """Push-событие в дашборд. Ошибки WS не должны влиять на NTRIP-сессии."""
         try:
             await ws_hub.broadcast({"type": type, "data": data})
@@ -186,7 +187,7 @@ class NtripHub:
         """Просить анализатор обработать чанк RTCM-потока (вызывать из _read_source_stream)."""
         self._get_analyzer(mountpoint).feed(data)
 
-    def get_analysis(self, mountpoint: str) -> dict | None:
+    def get_analysis(self, mountpoint: str) -> dict[str, Any] | None:
         """Снимок анализа mountpoint (T-009) или None, если сбор не велся."""
         analyzer = self._analyzers.get(mountpoint)
         if analyzer is None:
@@ -328,8 +329,8 @@ class NtripHub:
         user, password = credentials
 
         async with session_scope() as session:
-            stmt = select(UserModel).where(UserModel.username == user)
-            user_model = (await session.execute(stmt)).scalar_one_or_none()
+            user_stmt = select(UserModel).where(UserModel.username == user)
+            user_model = (await session.execute(user_stmt)).scalar_one_or_none()
 
         if (
             not user_model
@@ -343,10 +344,10 @@ class NtripHub:
             return
 
         async with session_scope() as session:
-            stmt = select(SourceModel).where(
+            source_stmt = select(SourceModel).where(
                 SourceModel.mountpoint == mountpoint, SourceModel.is_active
             )
-            source = (await session.execute(stmt)).scalar_one_or_none()
+            source = (await session.execute(source_stmt)).scalar_one_or_none()
 
         # T-008: клиент может подписаться и на target подмены (<mp>_SHIFTED)
         is_proxy_target = False
@@ -367,7 +368,7 @@ class NtripHub:
         writer.write(NTRIP_OK.encode())
         await writer.drain()
 
-        client_session = {
+        client_session: dict[str, Any] = {
             "mountpoint": mountpoint,
             "user": user,
             "peer": peer,
@@ -427,7 +428,7 @@ class NtripHub:
                 },
             )
 
-    def _remove_client_session(self, mountpoint: str, client_session: dict) -> None:
+    def _remove_client_session(self, mountpoint: str, client_session: dict[str, Any]) -> None:
         clients = self._client_sessions.get(mountpoint)
         if clients and client_session in clients:
             clients.remove(client_session)
@@ -530,7 +531,7 @@ class NtripHub:
 
     # ---------- мониторинг (T-003) ----------
 
-    def _source_session_of(self, mountpoint: str) -> dict | None:
+    def _source_session_of(self, mountpoint: str) -> dict[str, Any] | None:
         """Сессия источника по mountpoint (активная, если база онлайн)."""
         for session in self._source_sessions.values():
             if session["mountpoint"] == mountpoint:
@@ -541,14 +542,14 @@ class NtripHub:
         """Есть ли активная SOURCE-сессия у mountpoint."""
         return self._source_session_of(mountpoint) is not None
 
-    def _all_client_sessions(self) -> list[dict]:
+    def _all_client_sessions(self) -> list[dict[str, Any]]:
         return [c for clients in self._client_sessions.values() for c in clients]
 
     def clients_per_mountpoint(self) -> dict[str, int]:
         """Число подключённых роверов по mountpoint."""
         return {mp: len(clients) for mp, clients in self._client_sessions.items() if clients}
 
-    async def get_status(self) -> dict:
+    async def get_status(self) -> dict[str, Any]:
         """Снимок состояния кастера: источники (из БД) с признаком онлайн из сессий."""
         async with session_scope() as session:
             rows = (await session.execute(select(SourceModel))).scalars().all()
@@ -580,7 +581,7 @@ class NtripHub:
             "rejected_connections": self._rejected,
         }
 
-    def get_clients(self) -> list[dict]:
+    def get_clients(self) -> list[dict[str, Any]]:
         """Подключённые роверы (позиционные поля заполнятся в T-005)."""
         now = time.time()
         result = []
@@ -601,7 +602,7 @@ class NtripHub:
             )
         return result
 
-    def get_positions(self) -> list[dict]:
+    def get_positions(self) -> list[dict[str, Any]]:
         """Позиции роверов. Координаты появятся после T-005 (разбор GGA)."""
         now = time.time()
         result = []
@@ -629,12 +630,12 @@ class NtripHub:
         return result
 
     @staticmethod
-    def _position_age(client: dict, now: float) -> float | None:
+    def _position_age(client: dict[str, Any], now: float) -> float | None:
         """Сколько секунд прошло с последнего GGA от ровера."""
         position_at = client.get("position_at")
         return round(now - position_at, 3) if position_at else None
 
-    def get_connections(self, limit: int = 50) -> list[dict]:
+    def get_connections(self, limit: int = 50) -> list[dict[str, Any]]:
         """Кольцевой журнал подключений, свежие первыми."""
         entries = list(self._connections)
         if limit > 0:
@@ -653,7 +654,7 @@ class NtripHub:
             for e in reversed(entries)
         ]
 
-    async def get_statistics(self) -> dict:
+    async def get_statistics(self) -> dict[str, Any]:
         """Накопительная статистика: источники из БД, клиенты — активные сессии."""
         async with session_scope() as session:
             total_sources = len((await session.execute(select(SourceModel.id))).all())

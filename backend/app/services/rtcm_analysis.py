@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.gnss.parsers import RtcFrame, crc24q
 
@@ -178,7 +179,7 @@ class RtcmAnalyzer:
 
     # ---------- отчёт ----------
 
-    def report(self, connected: bool, now: float | None = None) -> dict:
+    def report(self, connected: bool, now: float | None = None) -> dict[str, Any]:
         """Снимок окна в формате API анализа."""
         if now is None:
             now = time.monotonic()
@@ -193,7 +194,7 @@ class RtcmAnalyzer:
         crc_errors = sum(1 for r in recs if not r.crc_ok)
         window_bytes = sum(r.size for r in recs)
 
-        by_type: dict[int, list] = {}
+        by_type: dict[int, list[Any]] = {}
         for r in recs:
             e = by_type.setdefault(r.msg_type, [0, 0, r.ts])
             e[0] += 1

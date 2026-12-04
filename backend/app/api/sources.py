@@ -21,7 +21,7 @@ router = APIRouter()
 async def list_sources(
     session: AsyncSession = Depends(get_session),
     user: UserModel | None = Depends(get_optional_user),
-):
+) -> list[SourceResponse]:
     """Получить список всех источников."""
     stmt = select(SourceModel).order_by(SourceModel.mountpoint)
     result = await session.execute(stmt)
@@ -45,7 +45,7 @@ async def create_source(
     req: SourceCreate,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> SourceFullResponse:
     """Создать новый источник (базу)."""
     owner_id = user.id
 
@@ -89,7 +89,7 @@ async def delete_source(
     mountpoint: str,
     session: AsyncSession = Depends(get_session),
     user: UserModel = Depends(get_current_user),
-):
+) -> dict[str, bool]:
     """Удалить источник."""
     stmt = select(SourceModel).where(SourceModel.mountpoint == mountpoint)
     result = await session.execute(stmt)

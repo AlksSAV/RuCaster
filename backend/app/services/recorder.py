@@ -61,7 +61,7 @@ class Recording:
         self.queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=_QUEUE_SIZE)
         self._fh: Any = None
         self._file_day: date | None = None
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
 
     # ---------- sink (вызывается из потока источника) ----------
 
@@ -152,7 +152,7 @@ class Recording:
                 await task
         await self._finalize()
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "mountpoint": self.mountpoint,
@@ -180,7 +180,7 @@ class RecordManager:
         self.default_duration = default_duration
         self.max_duration = max_duration
         self.records: dict[str, Recording] = {}
-        self._retention_task: asyncio.Task | None = None
+        self._retention_task: asyncio.Task[None] | None = None
 
     # ---------- управление ----------
 
@@ -228,7 +228,7 @@ class RecordManager:
         """Путь к файлу записи (имя должно пройти проверку FILE_RE)."""
         return self._dir(mountpoint) / name
 
-    def files(self, mountpoint: str) -> list[dict]:
+    def files(self, mountpoint: str) -> list[dict[str, Any]]:
         directory = self._dir(mountpoint)
         if not directory.is_dir():
             return []
@@ -245,8 +245,8 @@ class RecordManager:
             return []
         return sorted(p for p in directory.iterdir() if p.is_file() and p.name.startswith(day))
 
-    def disk_info(self) -> dict:
-        mountpoints: list[dict] = []
+    def disk_info(self) -> dict[str, Any]:
+        mountpoints: list[dict[str, Any]] = []
         total = 0
         if self.root.is_dir():
             for directory in sorted(self.root.iterdir()):
