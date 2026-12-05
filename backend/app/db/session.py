@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -23,12 +27,70 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 session_scope = async_session
 
 
+def _backend_dir() -> Path:
+    """Каталог с alembic.ini.
+
+    Порядок поиска:
+    1. ``RUCASTER_ALEMBIC_INI`` — явный путь к ini (для нестандартной раскладки).
+    2. Каталог исходников ``backend/`` (``parents[2]``) — dev и editable-установка.
+    3. Текущий каталог — pip-установка в образе/systemd (``WORKDIR``/``WorkingDirectory``).
+    """
+    env = os.environ.get("RUCASTER_ALEMBIC_INI")
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve().parents[2]
+    for base in (here, Path.cwd()):
+        if (base / "alembic.ini").exists():
+            return base
+    return here
+
+
+def _sync_upgrade() -> None:
+    """Применить миграции Alembic (синхронно, для запуска в отдельном потоке).
+
+    - Пустая БД → ``alembic upgrade head`` создаст схему.
+    - Старая dev-БД без ``alembic_version`` (создана через ``create_all``) →
+      сначала ``stamp head``, затем ``upgrade head`` (обычно no-op).
+    - БД с ``alembic_version`` → ``upgrade head``.
+    """
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.engine import make_url
+
+    backend = _backend_dir()
+    cfg = Config(str(backend / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend / "alembic"))
+
+    url = make_url(settings.database_url)
+    sync_url = url.set(drivername=url.drivername.replace("+aiosqlite", "").replace("+asyncpg", ""))
+    sync_engine = create_engine(sync_url)
+    try:
+        tables = inspect(sync_engine).get_table_names()
+    finally:
+        sync_engine.dispose()
+
+    needs_stamp = "users" in tables and "alembic_version" not in tables
+    if needs_stamp:
+        command.stamp(cfg, "head")
+    command.upgrade(cfg, "head")
+
+
 async def init_db() -> None:
-    """Создать все таблицы (для dev-режима)."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    """Создать/обновить схему БД миграциями Alembic (Q-004)."""
+    await asyncio.to_thread(_sync_upgrade)
 
 
 async def close_db() -> None:
     """Закрыть все сессии и движок."""
     await engine.dispose()
+
+
+__all__ = [
+    "Base",
+    "async_session",
+    "close_db",
+    "engine",
+    "get_session",
+    "init_db",
+    "session_scope",
+]

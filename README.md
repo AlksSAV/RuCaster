@@ -39,6 +39,20 @@ npm run dev
 - **NTRIP:** порт 2101 (TCP)
 - **Docs:** http://localhost:8001/docs (только debug)
 
+## Миграции БД
+
+Схема создаётся миграциями Alembic (`backend/alembic/`), а не `create_all`.
+При старте приложения они применяются автоматически (`init_db`); для старой
+dev-БД без таблицы `alembic_version` первая ревизия проставляется через `stamp`
+автоматически — существующие данные сохраняются.
+
+```bash
+cd backend
+alembic upgrade head                            # применить миграции вручную
+alembic revision --autogenerate -m "добавить X"  # новая миграция после правки моделей
+alembic check                                   # модели и миграции синхронны?
+```
+
 ## Структура
 
 ```

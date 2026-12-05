@@ -7,6 +7,8 @@ Type=simple
 User=rucaster
 Group=rucaster
 WorkingDirectory=/opt/rucaster/backend
+# Миграции — до старта воркеров, иначе два процесса гоняются за alembic_version (Q-004).
+ExecStartPre=/opt/rucaster/backend/.venv/bin/alembic upgrade head
 ExecStart=/opt/rucaster/backend/.venv/bin/python -m uvicorn app.main:app \
     --host 127.0.0.1 \
     --port 8001 \

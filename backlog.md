@@ -262,6 +262,41 @@
 
 ### Q-004. Нет Alembic-миграций
 - Сейчас `create_all` в lifespan. Для прода — `alembic init` + первая ревизия.
+- **Статус:** ✅ закрыто (2026-12-05). Схема переведена на Alembic.
+  - `backend/alembic/` + `backend/alembic.ini`; `sqlalchemy.url` в ini пустой —
+    URL берётся из `app.core.config.settings` в `env.py` (единый источник
+    настройки с `DATABASE_URL`/`.env`, без дублирования секрета в ini).
+  - `env.py` — async-aware (`async_engine_from_config` + `run_sync`),
+    `target_metadata = Base.metadata`, `render_as_batch=True` (SQLite не умеет
+    `ALTER TABLE` напрямую — autogenerate корректно работает через batch),
+    `fileConfig(..., disable_existing_loggers=False)` — программный запуск из
+    lifespan не глушит логгеры приложения.
+  - Первая ревизия `13e3d41eb899_initial_schema`: 5 таблиц (`users`, `sources`,
+    `clients`, `records`, `proxies`), индексы, FK, enum-типы. Пустая
+    `alembic check` / autogenerate-ревизия на мигрированной БД даёт `pass` —
+    схема и модели синхронны (проверено).
+  - `db/session.py`: `init_db()` вместо `create_all` → `alembic upgrade head`
+    в `asyncio.to_thread` (alembic API синхронный). Ключевое поведение для
+    существующих dev-БД: если таблицы есть, а `alembic_version` нет — сначала
+    `stamp head`, затем `upgrade head`; данные не трогаются. Проверено на копии
+    реальной dev-БД (1 пользователь, 4 источника → целы, версия проставлена).
+  - Поиск `alembic.ini` (`_backend_dir`): `RUCASTER_ALEMBIC_INI` → каталог
+    `backend/` от исходников → текущий каталог. Нужно потому, что при
+    `pip install .` пакет живёт в `site-packages` и `parents[2]` больше не
+    указывает на `backend/`.
+  - `deploy/Dockerfile.backend`: `COPY alembic.ini` + `COPY alembic` — без этого
+    образ падал бы на старте (миграции не найдены). `deploy/systemd/rucaster.service`:
+    `ExecStartPre=… alembic upgrade head` — иначе два воркера (`--workers 2`)
+    гоняются за `alembic_version` при первой миграции.
+  - CI: `ruff check`/`format --check` теперь включают `alembic/`; добавлен шаг
+    `alembic upgrade head` + `alembic check` на чистой БД.
+  - `CONTRIBUTING.md` и `README.md` (раздел «Миграции БД») обновлены.
+  - Проверки: `pytest` — 204 passed (тесты используют свой in-memory
+    `create_all` и от Alembic не зависят), `ruff check`/`format --check` чистые,
+    `mypy app` — 0 ошибок.
+- **Остаток (не блокирует):** T-004 (пароли источников в plaintext, созданные до
+  фикса) автоматической миграцией не лечится — исходный пароль не восстановить,
+  такие записи пересоздаются вручную.
 
 ## Инфраструктура
 
