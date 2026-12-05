@@ -47,6 +47,14 @@
 - **Файл:** `backend/app/api/monitoring.py`
 - **Суть:** `/status`, `/clients`, `/positions`, `/connections`, `/statistics` не
   подключены к `NtripHub`. Нужен общий стор состояния (hub уже хранит сессии).
+- **Статус:** ✅ закрыто (`4b6910d`). Все 5 эндпоинтов подключены к `NtripHub`:
+  `/status` — источники из БД + `alive` из SOURCE-сессий, клиенты по маунтам;
+  `/clients` — активные клиентские сессии (позиции из GGA — T-005);
+  `/positions` — координаты из GGA с `age_seconds`;
+  `/connections` — кольцевой журнал 200 записей (свежие первыми);
+  `/statistics` — накопительная статистика (счётчики + БД).
+  Тесты: `test_monitoring.py` (hub-логика, 16) + `test_monitoring_api.py`
+  (HTTP-эндпоинты через ASGI-транспорт, 7) — 23 passed.
 
 ### T-004. NTRIP: пароль SOURCE не проверялся корректно
 - **Файл:** `backend/app/ntrip/hub.py:handle_source`, `backend/app/api/sources.py`

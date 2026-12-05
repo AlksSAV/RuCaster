@@ -107,7 +107,7 @@ async def test_positions_endpoint(client: AsyncClient, hub: NtripHub):
     assert resp.status_code == 200
     data = resp.json()
     assert len(data) == 1
-    assert data[0]["updated_at"] is None  # GGA ещё не парсится (T-005)
+    assert data[0]["updated_at"] is None  # позиция ещё не получена (нет GGA)
 
 
 async def test_positions_with_data(client: AsyncClient, hub: NtripHub):

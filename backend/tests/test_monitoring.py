@@ -74,7 +74,6 @@ class TestConnectionLog:
 
     def test_rejected_counter(self):
         hub = NtripHub()
-        assert hub.get_status_sync_rejected() == 0 if False else True
         hub._register_rejection()
         hub._register_rejection()
         assert hub._rejected == 2
