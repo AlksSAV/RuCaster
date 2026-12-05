@@ -30,6 +30,9 @@ jobs:
       - name: Format check (ruff)
         run: ruff format --check app/ tests/ alembic/
 
+      - name: Type check (mypy strict)
+        run: mypy app
+
       - name: Migrations (alembic upgrade + check)
         run: |
           mkdir -p data
