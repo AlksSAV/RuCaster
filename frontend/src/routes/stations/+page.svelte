@@ -1,24 +1,40 @@
 <script lang="ts">
-	interface Source {
-		id: string;
-		mountpoint: string;
-		connected: boolean;
-		owner: string;
-		mine: boolean;
-		editable: boolean;
-	}
+	import Card from '$lib/components/Card.svelte';
+	import Field from '$lib/components/Field.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import SourceTable from '$lib/components/SourceTable.svelte';
+	import type { SourceRow, SourceView, StatusResponse } from '$lib/types';
 
-	let sources = $state<Source[]>([]);
+	let sources = $state<SourceView[]>([]);
 	let newMp = $state('');
 	let newPass = $state('');
 	let message = $state('');
 
 	async function load() {
 		try {
-			const res = await fetch('/api/sources', { credentials: 'include' });
-			if (res.ok) sources = await res.json();
+			const [srcRes, stRes] = await Promise.all([
+				fetch('/api/sources', { credentials: 'include' }),
+				fetch('/status', { credentials: 'include' })
+			]);
+			if (!srcRes.ok) return;
+			const rows = (await srcRes.json()) as SourceRow[];
+			const live = stRes.ok ? ((await stRes.json()) as StatusResponse).sources : [];
+			const byMp = new Map(live.map((s) => [s.mountpoint, s]));
+			sources = rows.map((row) => {
+				const st = byMp.get(row.mountpoint);
+				return {
+					id: row.id,
+					mountpoint: row.mountpoint,
+					owner: row.owner,
+					editable: row.editable,
+					alive: st?.alive ?? row.connected,
+					clients: st?.clients ?? 0,
+					bytes_received: st?.bytes_received ?? 0,
+					antenna: st?.antenna ?? null
+				};
+			});
 		} catch {
-			/* ignore */
+			/* сервер недоступен */
 		}
 	}
 
@@ -39,7 +55,7 @@
 			newPass = '';
 			await load();
 		} else {
-			const err = await res.json().catch(() => ({}));
+			const err = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
 			message = err.error ?? err.detail ?? 'failed';
 		}
 	}
@@ -59,39 +75,35 @@
 
 <h2>Stations</h2>
 
-<div class="card form">
-	<div class="field">
-		<label for="mp">Mountpoint</label>
-		<input id="mp" bind:value={newMp} placeholder="MYBASE" />
-	</div>
-	<div class="field">
-		<label for="pw">Password</label>
-		<input id="pw" bind:value={newPass} placeholder="strong_password" />
-	</div>
-	<button class="btn" onclick={addSource}>Add</button>
-	{#if message}<span class="msg">{message}</span>{/if}
-</div>
+<div class="stack">
+	<Card>
+		<form
+			class="form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				addSource();
+			}}
+		>
+			<div class="field">
+				<Field label="Mountpoint" bind:value={newMp} placeholder="MYBASE" />
+			</div>
+			<div class="field">
+				<Field
+					label="Password"
+					type="password"
+					bind:value={newPass}
+					placeholder="strong_password"
+					autocomplete="new-password"
+				/>
+			</div>
+			<Button type="submit">Add</Button>
+			{#if message}<span class="msg">{message}</span>{/if}
+		</form>
+	</Card>
 
-<div class="card">
-	<table>
-		<thead>
-			<tr><th>Mountpoint</th><th>Status</th><th>Owner</th><th></th></tr>
-		</thead>
-		<tbody>
-			{#if sources.length === 0}
-				<tr><td colspan="4" class="empty">No sources</td></tr>
-			{:else}
-				{#each sources as s (s.id)}
-					<tr>
-						<td>{s.mountpoint}</td>
-						<td class={s.connected ? 'good' : ''}>{s.connected ? 'online' : 'offline'}</td>
-						<td>{s.owner}</td>
-						<td>{#if s.editable}<button class="btn danger" onclick={() => remove(s.mountpoint)}>Delete</button>{/if}</td>
-					</tr>
-				{/each}
-			{/if}
-		</tbody>
-	</table>
+	<Card flush>
+		<SourceTable {sources} onDelete={remove} />
+	</Card>
 </div>
 
 <style>
@@ -99,71 +111,18 @@
 		font-size: 15px;
 		margin: 0 0 14px;
 	}
-	.card {
-		background: var(--surface, #fff);
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.1));
-		border-radius: 12px;
-		padding: 16px 18px;
-		margin-bottom: 14px;
-	}
 	.form {
 		display: flex;
 		gap: 10px;
 		align-items: flex-end;
 		flex-wrap: wrap;
 	}
-	.field label {
-		display: block;
-		font-size: 11px;
-		color: var(--muted, #898781);
-		margin-bottom: 3px;
-	}
-	.field input {
-		padding: 6px 9px;
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.15));
-		border-radius: 7px;
-		font-size: 13px;
-	}
-	.btn {
-		padding: 7px 14px;
-		border: 1px solid transparent;
-		border-radius: 8px;
-		background: var(--accent, #2a78d6);
-		color: #fff;
-		cursor: pointer;
-		font-size: 13px;
-		font-weight: 600;
-	}
-	.btn.danger {
-		background: var(--critical, #d03b3b);
-		padding: 4px 10px;
-		font-size: 12px;
+	.field {
+		min-width: 160px;
 	}
 	.msg {
 		font-size: 12px;
-		color: var(--critical, #d03b3b);
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 13px;
-	}
-	th {
-		text-align: left;
-		font-size: 11.5px;
-		font-weight: 600;
-		color: var(--muted, #898781);
-		padding: 4px 8px 6px;
-		border-bottom: 1px solid var(--grid, #e1e0d9);
-	}
-	td {
-		padding: 6px 8px;
-		border-bottom: 1px solid var(--hairline, rgba(0, 0, 0, 0.08));
-	}
-	.good {
-		color: var(--good, #0ca30c);
-	}
-	.empty {
-		color: var(--muted, #898781);
+		color: var(--critical);
+		padding-bottom: 8px;
 	}
 </style>

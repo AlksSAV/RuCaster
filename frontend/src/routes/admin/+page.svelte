@@ -1,4 +1,9 @@
 <script lang="ts">
+	import Card from '$lib/components/Card.svelte';
+	import Table from '$lib/components/Table.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import StatusBadge from '$lib/components/StatusBadge.svelte';
+
 	interface AdminUser {
 		username: string;
 		email: string;
@@ -15,6 +20,13 @@
 	// локальный черновик квот: username -> {sources, substitutions}
 	let drafts = $state<Record<string, { sources: number; substitutions: number }>>({});
 
+	function statusTone(status: string): 'good' | 'bad' | 'warn' | 'neutral' {
+		if (status === 'active') return 'good';
+		if (status === 'blocked') return 'bad';
+		if (status === 'pending') return 'warn';
+		return 'neutral';
+	}
+
 	async function load() {
 		const res = await fetch('/api/users', { credentials: 'include' });
 		if (res.status === 401 || res.status === 403) {
@@ -27,7 +39,7 @@
 			return;
 		}
 		error = '';
-		users = await res.json();
+		users = (await res.json()) as AdminUser[];
 		drafts = Object.fromEntries(
 			users.map((u) => [
 				u.username,
@@ -95,84 +107,84 @@
 <h2>Users</h2>
 
 {#if error}
-	<div class="card empty">{error}</div>
+	<Card><span class="empty">{error}</span></Card>
 {:else}
 	{#if message}
 		<div class="banner">{message}</div>
 	{/if}
-	<div class="card">
-		<table>
-			<thead>
+	<Card flush>
+		<Table
+			head={[
+				'Username',
+				'Email',
+				'Role',
+				'Status',
+				'Quota: sources',
+				'Quota: subst.',
+				'Record',
+				''
+			]}
+			empty={users.length === 0}
+			emptyText="No users"
+		>
+			{#each users as u (u.username)}
 				<tr>
-					<th>Username</th>
-					<th>Email</th>
-					<th>Role</th>
-					<th>Status</th>
-					<th>Quota: sources</th>
-					<th>Quota: subst.</th>
-					<th>Record</th>
-					<th></th>
+					<td><strong>{u.username}</strong></td>
+					<td>{u.email}</td>
+					<td>{u.role}</td>
+					<td><StatusBadge label={u.status} tone={statusTone(u.status)} /></td>
+					<td>
+						<input
+							type="number"
+							min="0"
+							class="quota"
+							bind:value={drafts[u.username].sources}
+							disabled={u.role === 'admin'}
+						/>
+					</td>
+					<td>
+						<input
+							type="number"
+							min="0"
+							class="quota"
+							bind:value={drafts[u.username].substitutions}
+							disabled={u.role === 'admin'}
+						/>
+					</td>
+					<td>
+						<input
+							type="checkbox"
+							checked={u.can_record}
+							disabled={u.role === 'admin'}
+							onchange={(e) => toggleRecord(u.username, (e.target as HTMLInputElement).checked)}
+						/>
+					</td>
+					<td class="actions">
+						{#if u.role !== 'admin'}
+							<Button size="sm" onclick={() => saveQuota(u.username)}>Save</Button>
+						{/if}
+						{#if u.status === 'pending'}
+							<Button size="sm" onclick={() => act(u.username, 'approve')}>Approve</Button>
+							<Button size="sm" variant="danger" onclick={() => act(u.username, 'reject')}>
+								Reject
+							</Button>
+						{:else if u.status === 'blocked'}
+							<Button size="sm" onclick={() => act(u.username, 'unblock')}>Unblock</Button>
+						{:else if u.role !== 'admin'}
+							<Button size="sm" variant="danger" onclick={() => act(u.username, 'block')}>
+								Block
+							</Button>
+						{/if}
+						{#if u.role !== 'admin'}
+							<Button size="sm" variant="danger" onclick={() => remove(u.username)}>
+								Delete
+							</Button>
+						{/if}
+					</td>
 				</tr>
-			</thead>
-			<tbody>
-				{#if users.length === 0}
-					<tr><td colspan="8" class="empty">No users</td></tr>
-				{:else}
-					{#each users as u (u.username)}
-						<tr>
-							<td>{u.username}</td>
-							<td>{u.email}</td>
-							<td>{u.role}</td>
-							<td>{u.status}</td>
-							<td>
-								<input
-									type="number"
-									min="0"
-									class="quota"
-									bind:value={drafts[u.username].sources}
-									disabled={u.role === 'admin'}
-								/>
-							</td>
-							<td>
-								<input
-									type="number"
-									min="0"
-									class="quota"
-									bind:value={drafts[u.username].substitutions}
-									disabled={u.role === 'admin'}
-								/>
-							</td>
-							<td>
-								<input
-									type="checkbox"
-									checked={u.can_record}
-									disabled={u.role === 'admin'}
-									onchange={(e) =>
-										toggleRecord(u.username, (e.target as HTMLInputElement).checked)}
-								/>
-							</td>
-							<td class="actions">
-								{#if u.role !== 'admin'}
-									<button class="btn" onclick={() => saveQuota(u.username)}>Save</button>
-								{/if}
-								{#if u.status === 'pending'}
-									<button class="btn" onclick={() => act(u.username, 'approve')}>Approve</button>
-									<button class="btn danger" onclick={() => act(u.username, 'reject')}>Reject</button>
-								{:else if u.status === 'blocked'}
-									<button class="btn" onclick={() => act(u.username, 'unblock')}>Unblock</button>
-								{:else if u.role !== 'admin'}
-									<button class="btn danger" onclick={() => act(u.username, 'block')}>Block</button>
-								{/if}
-								{#if u.role !== 'admin'}
-									<button class="btn danger" onclick={() => remove(u.username)}>Delete</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				{/if}
-			</tbody>
-		</table>
-	</div>
+			{/each}
+		</Table>
+	</Card>
 {/if}
 
 <style>
@@ -180,64 +192,30 @@
 		font-size: 15px;
 		margin: 0 0 14px;
 	}
-	.card {
-		background: var(--surface, #fff);
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.1));
-		border-radius: 12px;
-		padding: 16px 18px;
-	}
 	.banner {
-		background: var(--critical-bg, rgba(208, 59, 59, 0.08));
-		color: var(--critical, #d03b3b);
+		background: var(--critical-bg);
+		color: var(--critical);
 		font-size: 12.5px;
 		padding: 8px 12px;
 		border-radius: 8px;
 		margin-bottom: 12px;
 	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 13px;
-	}
-	th {
-		text-align: left;
-		font-size: 11.5px;
-		font-weight: 600;
-		color: var(--muted, #898781);
-		padding: 4px 8px 6px;
-		border-bottom: 1px solid var(--grid, #e1e0d9);
-	}
-	td {
-		padding: 6px 8px;
-		border-bottom: 1px solid var(--hairline, rgba(0, 0, 0, 0.08));
-		vertical-align: middle;
-	}
 	.quota {
 		width: 64px;
 		padding: 3px 6px;
 		font-size: 12.5px;
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.15));
+		border: 1px solid var(--hairline);
 		border-radius: 6px;
-		background: var(--surface, #fff);
+		background: var(--surface);
 		color: inherit;
 	}
 	.actions {
 		white-space: nowrap;
 	}
-	.btn {
-		padding: 4px 10px;
-		border: 1px solid transparent;
-		border-radius: 7px;
-		background: var(--accent, #2a78d6);
-		color: #fff;
-		cursor: pointer;
-		font-size: 12px;
-		margin-right: 6px;
-	}
-	.btn.danger {
-		background: var(--critical, #d03b3b);
+	.actions :global(button + button) {
+		margin-left: 6px;
 	}
 	.empty {
-		color: var(--muted, #898781);
+		color: var(--muted);
 	}
 </style>

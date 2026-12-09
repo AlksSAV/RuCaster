@@ -1,26 +1,46 @@
 <script lang="ts">
+	import KpiCard from '$lib/components/KpiCard.svelte';
+	import ClientTable from '$lib/components/ClientTable.svelte';
+	import Card from '$lib/components/Card.svelte';
 	import { onWs, wsConnected } from '$lib/api/ws';
+	import { fmtRate } from '$lib/format';
+	import type { ClientRow, Position, StatusResponse } from '$lib/types';
 
 	let error = $state(false);
+	let status = $state<StatusResponse | null>(null);
+	let clients = $state<ClientRow[]>([]);
+	let positions = $state<Position[]>([]);
+	let rate = $state<number | null>(null);
 
-	let status = $state({
-		running: false,
-		sources: 0,
-		total_clients: 0,
-		rovers: 0,
-		rate: '—',
-		totalBytes: 0
-	});
+	// Для расчёта скорости: предыдущий суммарный счётчик байт и время замера.
+	let prevBytes: number | null = null;
+	let prevAt = 0;
 
-	async function loadStatus() {
+	function updateRate(totalBytes: number) {
+		const now = performance.now();
+		if (prevBytes != null && now > prevAt) {
+			const delta = totalBytes - prevBytes;
+			const dt = (now - prevAt) / 1000;
+			// Отрицательная дельта — источник переподключился, счётчик сброшен.
+			if (delta >= 0 && dt > 0) rate = delta / dt;
+		}
+		prevBytes = totalBytes;
+		prevAt = now;
+	}
+
+	async function load() {
 		if (typeof document !== 'undefined' && document.hidden) return;
 		try {
-			const res = await fetch('/status', { credentials: 'include' });
-			if (!res.ok) throw new Error('not ok');
-			const data = await res.json();
-			status.running = data.running;
-			status.sources = data.sources?.length ?? 0;
-			status.total_clients = data.total_clients ?? 0;
+			const [stRes, clRes, posRes] = await Promise.all([
+				fetch('/status', { credentials: 'include' }),
+				fetch('/clients', { credentials: 'include' }),
+				fetch('/positions', { credentials: 'include' })
+			]);
+			if (!stRes.ok) throw new Error('status not ok');
+			status = (await stRes.json()) as StatusResponse;
+			if (clRes.ok) clients = (await clRes.json()) as ClientRow[];
+			if (posRes.ok) positions = (await posRes.json()) as Position[];
+			updateRate((status.sources ?? []).reduce((sum, s) => sum + s.bytes_received, 0));
 			error = false;
 		} catch {
 			error = true;
@@ -36,77 +56,46 @@
 				msg.type === 'client_connected' ||
 				msg.type === 'client_disconnected'
 			) {
-				loadStatus();
+				load();
 			}
 		});
 	});
 
 	$effect(() => {
-		loadStatus();
-		const timer = setInterval(loadStatus, 5000);
+		load();
+		const timer = setInterval(load, 5000);
 		return () => clearInterval(timer);
 	});
 </script>
 
 <section class="kpi-row">
-	<div class="card">
-		<div class="label">
-			Status
+	<KpiCard
+		label="Status"
+		value={error ? 'NO LINK' : status?.running ? 'ONLINE' : 'OFFLINE'}
+		tone={error ? 'bad' : status?.running ? 'good' : 'default'}
+	>
+		{#snippet badge()}
 			{#if $wsConnected}<span class="live" title="WebSocket connected">● live</span>{/if}
-		</div>
-		<div class="value" class:good={status.running} class:bad={error}>
-			{error ? 'NO LINK' : status.running ? 'ONLINE' : 'OFFLINE'}
-		</div>
-	</div>
-	<div class="card">
-		<div class="label">Sources</div>
-		<div class="value">{status.sources}</div>
-	</div>
-	<div class="card">
-		<div class="label">Clients</div>
-		<div class="value">{status.total_clients}</div>
-	</div>
-	<div class="card">
-		<div class="label">Rovers with position</div>
-		<div class="value">{status.rovers}</div>
-	</div>
-	<div class="card">
-		<div class="label">Inbound rate</div>
-		<div class="value">{status.rate}</div>
-	</div>
+		{/snippet}
+	</KpiCard>
+	<KpiCard label="Sources" value={status?.sources?.length ?? 0} />
+	<KpiCard label="Clients" value={status?.total_clients ?? 0} />
+	<KpiCard label="Rovers with position" value={positions.length} />
+	<KpiCard label="Inbound rate" value={fmtRate(rate)} />
 </section>
+
+<Card title="Connected clients" flush>
+	<ClientTable {clients} />
+</Card>
 
 <style>
 	.kpi-row {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 		gap: 14px;
-	}
-	.card {
-		background: var(--surface, #fff);
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.1));
-		border-radius: 12px;
-		padding: 16px 18px;
-	}
-	.label {
-		font-size: 12px;
-		color: var(--ink-2, #52514e);
+		margin-bottom: 14px;
 	}
 	.live {
-		margin-left: 6px;
-		font-size: 10.5px;
-		font-weight: 600;
-		color: var(--good, #0ca30c);
-	}
-	.value {
-		font-size: 28px;
-		font-weight: 600;
-		margin-top: 2px;
-	}
-	.good {
-		color: var(--good, #0ca30c);
-	}
-	.bad {
-		color: var(--critical, #d03b3b);
+		color: var(--good);
 	}
 </style>

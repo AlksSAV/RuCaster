@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Card from '$lib/components/Card.svelte';
+	import Button from '$lib/components/Button.svelte';
+
 	let settings = $state({
 		registration: true,
 		auto_approve: false,
@@ -25,7 +28,7 @@
 
 <h2>Settings</h2>
 
-<div class="card">
+<Card>
 	<label class="row">
 		<input type="checkbox" bind:checked={settings.registration} />
 		Registration enabled
@@ -48,20 +51,14 @@
 			<input type="number" bind:value={settings.default_substitutions} min="0" />
 		</label>
 	</div>
-	<button class="btn" onclick={save}>Save</button>
+	<Button onclick={save}>Save</Button>
 	{#if message}<span class="msg">{message}</span>{/if}
-</div>
+</Card>
 
 <style>
 	h2 {
 		font-size: 15px;
 		margin: 0 0 14px;
-	}
-	.card {
-		background: var(--surface, #fff);
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.1));
-		border-radius: 12px;
-		padding: 16px 18px;
 	}
 	.row {
 		display: flex;
@@ -74,18 +71,10 @@
 		width: 70px;
 		margin-left: 8px;
 		padding: 5px 8px;
-		border: 1px solid var(--hairline, rgba(0, 0, 0, 0.15));
+		border: 1px solid var(--hairline);
 		border-radius: 7px;
-	}
-	.btn {
-		padding: 7px 14px;
-		border: 1px solid transparent;
-		border-radius: 8px;
-		background: var(--accent, #2a78d6);
-		color: #fff;
-		cursor: pointer;
-		font-size: 13px;
-		font-weight: 600;
+		background: var(--surface);
+		color: inherit;
 	}
 	.msg {
 		font-size: 12px;
