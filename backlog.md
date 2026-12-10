@@ -339,6 +339,21 @@
 ### I-002. systemd-юнит рассчитывает на фронтенд?
 - `deploy/systemd/rucaster.service` поднимает только backend. Нужен второй юнит
   для SvelteKit (node build) или политика «фронт отдаёт nginx статикой».
+- **Статус:** ✅ закрыто (2026-12-09). Выбран вариант со вторым юнитом:
+  - `deploy/systemd/rucaster-web.service` — `node build/index.js` (adapter-node),
+    `HOST=127.0.0.1`, `PORT=3000`, `NODE_ENV=production`; `After/Wants=rucaster.service`,
+    перезапуск при сбое; ограничения `NoNewPrivileges`, `PrivateTmp`,
+    `ProtectSystem=strict`, `ProtectHome`.
+  - `scripts/setup.sh` переписан под реальную раскладку: репозиторий
+    клонируется в `/opt/rucaster` (корень), а не в `/opt/rucaster/backend` —
+    иначе `pip install -e .` и пути юнитов не совпадали. Добавлены `nodejs npm`
+    в apt, `npm ci` + `npm run build`, установка и запуск обоих юнитов.
+  - README: раздел «Развёртывание на Raspberry Pi (systemd)» — таблица юнитов,
+    порты, роль nginx (upstream'ы `127.0.0.1` вместо имён docker-сервисов).
+  - Проверки: `bash -n scripts/setup.sh` чистый; собранный фронтенд запущен
+    ровно с env из юнита — `Listening on http://127.0.0.1:3000`, `/login` → 200,
+    порт слушается только на loopback. Сам юнит на systemd не проверялся
+    (Windows, нет systemd) — требуется прогон на Pi.
 
 ### I-003. Скрипты `.sh` не имеют Windows-аналогов
 - Добавить `scripts/setup.ps1` / `run-dev.ps1` (разработка на Windows).

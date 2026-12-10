@@ -60,6 +60,27 @@ alembic revision --autogenerate -m "добавить X"  # новая мигра
 alembic check                                   # модели и миграции синхронны?
 ```
 
+## Развёртывание на Raspberry Pi (systemd)
+
+`scripts/setup.sh` ставит зависимости, клонирует репозиторий в `/opt/rucaster`,
+собирает фронтенд и включает два юнита:
+
+| Юнит | Что запускает | Адрес |
+|---|---|---|
+| `rucaster.service` | FastAPI + NTRIP (uvicorn, 2 воркера, миграции в `ExecStartPre`) | `127.0.0.1:8001`, `0.0.0.0:2101` |
+| `rucaster-web.service` | SvelteKit (`node build/index.js`, adapter-node) | `127.0.0.1:3000` |
+
+Оба слушают loopback — наружу отдаёт nginx (`deploy/nginx.conf`): статику и
+страницы проксирует на `127.0.0.1:3000`, `/api`, `/status`, `/ws` — на
+`127.0.0.1:8001`. В конфиге для docker-compose upstream'ы заданы именами
+сервисов (`backend:8001`, `frontend:3000`); для systemd замените их на
+`127.0.0.1`.
+
+```bash
+sudo systemctl status rucaster rucaster-web
+sudo journalctl -u rucaster -u rucaster-web -f
+```
+
 ## Структура
 
 ```

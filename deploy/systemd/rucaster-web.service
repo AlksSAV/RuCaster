@@ -1,0 +1,28 @@
+[Unit]
+Description=RuCaster Web UI (SvelteKit, adapter-node)
+After=network.target
+# UI проксирует API на backend, поэтому стартуем после него.
+Wants=rucaster.service
+After=rucaster.service
+
+[Service]
+Type=simple
+User=rucaster
+Group=rucaster
+WorkingDirectory=/opt/rucaster/frontend
+# adapter-node читает HOST/PORT из окружения. Наружу отдаёт nginx.
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+ExecStart=/usr/bin/node build/index.js
+Restart=on-failure
+RestartSec=5
+
+# Ограничения: фронтенду не нужны права на запись и доступ к /home.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
