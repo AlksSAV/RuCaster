@@ -101,6 +101,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ctx = AppContext()
     app.state.ctx = ctx
 
+    # I-006: не стартовать в проде с плейсхолдером/коротким JWT-секретом
+    settings.validate_security()
+
     # Инициализация БД
     settings.ensure_dirs()
     await init_db()

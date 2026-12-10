@@ -38,7 +38,11 @@ fi
 # Настройка .env
 if [ ! -f ".env" ]; then
     cp ../.env.example .env
-    echo "  Скопирован .env.example — НЕ ЗАБЫТЬ изменить JWT_SECRET_KEY!"
+    # I-006: приложение не стартует с плейсхолдером JWT-секрета — генерируем сразу
+    SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+    sed -i "s|^JWT_SECRET_KEY=.*|JWT_SECRET_KEY=${SECRET}|" .env
+    chmod 600 .env
+    echo "  Создан .env со случайным JWT_SECRET_KEY"
 fi
 
 # Настройка systemd

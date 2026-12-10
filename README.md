@@ -27,6 +27,7 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows
 pip install -e ".[dev]"
 cp ../.env.example .env       # ОБЯЗАТЕЛЬНО изменить JWT_SECRET_KEY!
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # сгенерировать секрет
 python -m app.main
 
 # 3. Frontend (dev)
@@ -38,6 +39,12 @@ npm run dev
 - **API:** http://localhost:8001
 - **NTRIP:** порт 2101 (TCP)
 - **Docs:** http://localhost:8001/docs (только debug)
+
+> **JWT-секрет обязателен.** С плейсхолдером из `.env.example` (или ключом
+> короче 32 символов) приложение не стартует — все токены с известным ключом
+> можно подделать. Исключения: `DEBUG=true` (предупреждение вместо отказа,
+> локальная разработка) и `ALLOW_INSECURE_JWT_SECRET=true` (демо-стенды).
+
 
 ## Миграции БД
 
