@@ -357,6 +357,33 @@
 
 ### I-003. Скрипты `.sh` не имеют Windows-аналогов
 - Добавить `scripts/setup.ps1` / `run-dev.ps1` (разработка на Windows).
+- **Статус:** ✅ закрыто (2026-12-12). Добавлены два скрипта PowerShell:
+  - `scripts/setup.ps1` — идемпотентная подготовка рабочего места без прав
+    администратора: поиск Python 3.12+ (`python` или `py -3.12`), создание
+    `backend\.venv` и `pip install -e ".[dev]"`, `backend\.env` из `.env.example`
+    со сгенерированным `JWT_SECRET_KEY` (I-006 — иначе приложение не стартует),
+    `npm ci` для фронтенда. Флаг `-SkipFrontend` пропускает шаг frontend.
+  - `scripts/run-dev.ps1` — аналог `run-dev.sh`: вызывает `setup.ps1 -SkipFrontend`
+    и запускает `python -m app.main` из `backend/` (остановка — Ctrl+C).
+  - Нюансы Windows PowerShell 5.1: `.ps1` сохранены в UTF-8 **с BOM** (без BOM
+    5.1 читает файл как ANSI и кириллица в выводе превращается в мусор); код
+    `python -c` не содержит двойных кавычек (PS 5.1 не экранирует их при передаче
+    аргумента нативной команде — строка кода приходила обрезанной, версия Python
+    не определялась); `.env` пишется без BOM (`[IO.File]::WriteAllLines` +
+    `UTF8Encoding($false)`), иначе pydantic-settings читает первый ключ с артефактом.
+  - Проверки: `[Parser]::ParseFile` — 0 ошибок синтаксиса; прогон `setup.ps1`
+    на текущем окружении (идемпотентный путь: venv/.env уже есть — пропущены) и
+    на чистой копии каталога (создан `.venv`, установлены все зависимости,
+    `import app.main` — ok); генерация `.env` — 9 ключей, `JWT_SECRET_KEY` 64
+    символа, не плейсхолдер; прогон `run-dev.ps1` — uvicorn поднялся,
+    `GET /health` → 200 `{"status":"ok","ntrip_running":true}`, NTRIP слушает 2101.
+    README («Быстрый старт», «Структура») обновлён.
+- **Найдено попутно (вне I-003, требует отдельной задачи):** на существующей
+  dev-БД старт backend логирует `sqlite3.OperationalError: no such column:
+  proxies.relay_host` из `main.py:_restore_proxies` — у БД, созданной до
+  ревизии с relay-полями, `stamp head` проставляет версию миграции без
+  фактических колонок (следствие Q-004). Приложение стартует и `/health`
+  отвечает, но активные подмены не восстанавливаются.
 
 ### I-004. `deploy/Dockerfile.frontend` не проверен на реальной сборке
 - **Файл:** `deploy/Dockerfile.frontend`

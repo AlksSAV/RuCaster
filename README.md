@@ -36,6 +36,12 @@ npm install
 npm run dev
 ```
 
+> **Windows (одной командой):** `powershell -ExecutionPolicy Bypass -File scripts\run-dev.ps1` —
+> проверит Python 3.12+, создаст `backend\.venv`, поставит зависимости, сгенерирует
+> `backend\.env` со случайным `JWT_SECRET_KEY` и запустит API + NTRIP. Подготовка
+> окружения без запуска сервера — `scripts\setup.ps1` (флаг `-SkipFrontend`
+> пропускает `npm ci`). Фронтенд запускается отдельно: `cd frontend; npm run dev`.
+
 - **API:** http://localhost:8001
 - **NTRIP:** порт 2101 (TCP)
 - **Docs:** http://localhost:8001/docs (только debug)
@@ -101,7 +107,7 @@ RuCaster/
 │   └── lib/i18n/         # RU/EN
 ├── deploy/               # docker-compose, nginx, systemd
 ├── docs/                 # анализ референсов, архитектура
-├── scripts/              # setup.sh, run-dev.sh
+├── scripts/              # setup.sh, run-dev.sh; setup.ps1, run-dev.ps1 (Windows)
 └── data/                 # SQLite, RTCM-записи
 ```
 
