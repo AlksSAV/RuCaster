@@ -12,7 +12,10 @@
 <div class="app">
 	<header class="header">
 		<div class="wrap header-row">
-			<h1>RuCaster</h1>
+			<a class="brand" href="/dashboard">
+				<img src="/logo.png" alt="RuCaster logo" width="28" height="28" />
+				<h1>RuCaster</h1>
+			</a>
 			<nav>
 				<a href="/dashboard">Dashboard</a>
 				<a href="/stations">Stations</a>
@@ -50,6 +53,17 @@
 		justify-content: space-between;
 		padding-top: 14px;
 		padding-bottom: 14px;
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		text-decoration: none;
+		color: inherit;
+	}
+	.brand img {
+		display: block;
+		border-radius: 6px;
 	}
 	h1 {
 		margin: 0;
