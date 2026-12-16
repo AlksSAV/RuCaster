@@ -50,11 +50,14 @@ def _sync_upgrade() -> None:
 
     - Пустая БД → ``alembic upgrade head`` создаст схему.
     - Старая dev-БД без ``alembic_version`` (создана через ``create_all``) →
-      сначала ``stamp head``, затем ``upgrade head`` (обычно no-op).
+      ``stamp`` на базовую ревизию (не head), затем ``upgrade head``: идемпотентные
+      миграции доводят схему до моделей (например, добавляют relay-колонки в
+      ``proxies``, которых не было в старом ``create_all``).
     - БД с ``alembic_version`` → ``upgrade head``.
     """
     from alembic import command
     from alembic.config import Config
+    from alembic.script import ScriptDirectory
     from sqlalchemy.engine import make_url
 
     backend = _backend_dir()
@@ -71,7 +74,8 @@ def _sync_upgrade() -> None:
 
     needs_stamp = "users" in tables and "alembic_version" not in tables
     if needs_stamp:
-        command.stamp(cfg, "head")
+        bases = ScriptDirectory.from_config(cfg).get_bases()
+        command.stamp(cfg, bases[0] if len(bases) == 1 else "head")
     command.upgrade(cfg, "head")
 
 

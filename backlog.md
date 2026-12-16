@@ -293,6 +293,28 @@
   (monkeypatch `app.ntrip.hub.session_scope`). Проверено воспроизведением обоих
   падений локально и их исчезновением после фикса: 173 passed, ruff/format чистые.
 
+### B-004. Старая dev-БД без relay-колонок в `proxies`
+- **Файлы:** `backend/app/db/session.py`, `backend/alembic/versions/794227dee3aa_add_proxy_relay_columns.py`
+- **Суть:** на dev-БД, созданной через `create_all` до появления relay-полей, старт
+  backend логировал `sqlite3.OperationalError: no such column: proxies.relay_host`
+  из `_restore_proxies`. Причина: `init_db` при отсутствии `alembic_version` делал
+  `stamp head` — версия первой ревизии проставлялась без фактических колонок, а
+  `upgrade head` после этого был no-op. Приложение стартовало, но активные подмены
+  не восстанавливались.
+- **Статус:** ✅ закрыто (2026-12-14).
+  - Новая ревизия `794227dee3aa` (`down_revision=13e3d41eb899`) идемпотентно
+    добавляет `relay_host/port/mountpoint/user/password` в `proxies` (колонки
+    проверяются через `inspect`, уже существующие пропускаются).
+  - `_sync_upgrade`: при `stamp` теперь ставится **базовая** ревизия
+    (`ScriptDirectory.get_bases()[0]`), затем `upgrade head` догоняет остальные
+    миграции — вместо `stamp head`.
+  - Тесты: `tests/test_db_migrations.py` (4) — stamped-БД, БД без
+    `alembic_version`, БД с уже добавленными колонками, пустая БД.
+  - Проверено на копии реальной dev-БД: колонки добавлены, версия
+    `794227dee3aa`, данные (1 пользователь, 4 источника) целы. `alembic upgrade
+    head` + `alembic check` на чистой БД — «No new upgrade operations detected».
+  - Проверки: pytest 216 passed, ruff check/format чистые, mypy 0 ошибок.
+
 ### Q-004. Нет Alembic-миграций
 - Сейчас `create_all` в lifespan. Для прода — `alembic init` + первая ревизия.
 - **Статус:** ✅ закрыто (2026-12-05). Схема переведена на Alembic.
@@ -383,7 +405,7 @@
   proxies.relay_host` из `main.py:_restore_proxies` — у БД, созданной до
   ревизии с relay-полями, `stamp head` проставляет версию миграции без
   фактических колонок (следствие Q-004). Приложение стартует и `/health`
-  отвечает, но активные подмены не восстанавливаются.
+  отвечает, но активные подмены не восстанавливаются. → закрыто в B-004.
 
 ### I-004. `deploy/Dockerfile.frontend` не проверен на реальной сборке
 - **Файл:** `deploy/Dockerfile.frontend`
